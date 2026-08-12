@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Excel Import</title>
+  <script src="vendor/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a222d;
+      --border: #2a3544;
+      --text: #e8eef4;
+      --muted: #8b9aab;
+      --accent: #3d9a7a;
+      --accent-hover: #4cb08c;
+      --header-bg: #151c24;
+      --row-alt: #161d26;
+      --error: #d4656a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -20%, #1a2e28 0%, transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 3rem;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.35rem;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 2.25rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #1c2830;
+    }
+
+    .dropzone p {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .dropzone strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .dropzone .hint {
+      margin-top: 0.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    .toolbar {
+      display: none;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin: 1.25rem 0 0.75rem;
+    }
+
+    .toolbar.visible {
+      display: flex;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.875rem;
+      flex: 1;
+    }
+
+    .meta span {
+      color: var(--text);
+    }
+
+    select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.875rem;
+    }
+
+    button.clear {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    button.clear:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+
+    .error {
+      display: none;
+      margin-top: 1rem;
+      color: var(--error);
+      font-size: 0.9rem;
+    }
+
+    .error.visible {
+      display: block;
+    }
+
+    .table-wrap {
+      display: none;
+      margin-top: 0.5rem;
+      overflow: auto;
+      max-height: calc(100vh - 280px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .table-wrap.visible {
+      display: block;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+
+    th,
+    td {
+      padding: 0.55rem 0.85rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--header-bg);
+      font-weight: 600;
+      color: var(--muted);
+      z-index: 1;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--row-alt);
+    }
+
+    tbody tr:hover {
+      background: #1e2a36;
+    }
+
+    td.empty {
+      color: var(--muted);
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Excel Import</h1>
+    <p class="sub">Drop an Excel file here or click to browse. Data appears in a table below.</p>
+
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Import Excel file">
+      <p><strong>Choose a file</strong> or drag it onto this area</p>
+      <p class="hint">Supports .xlsx, .xls, and .csv</p>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" />
+
+    <p class="error" id="error"></p>
+
+    <div class="toolbar" id="toolbar">
+      <p class="meta" id="meta"></p>
+      <label>
+        <span class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden">Sheet</span>
+        <select id="sheetSelect" aria-label="Select sheet"></select>
+      </label>
+      <button type="button" class="clear" id="clearBtn">Clear</button>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+      <table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const errorEl = document.getElementById("error");
+    const toolbar = document.getElementById("toolbar");
+    const meta = document.getElementById("meta");
+    const sheetSelect = document.getElementById("sheetSelect");
+    const tableWrap = document.getElementById("tableWrap");
+    const thead = document.getElementById("thead");
+    const tbody = document.getElementById("tbody");
+    const clearBtn = document.getElementById("clearBtn");
+
+    let workbook = null;
+    let fileName = "";
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.classList.add("visible");
+    }
+
+    function hideError() {
+      errorEl.textContent = "";
+      errorEl.classList.remove("visible");
+    }
+
+    function clearView() {
+      workbook = null;
+      fileName = "";
+      fileInput.value = "";
+      thead.innerHTML = "";
+      tbody.innerHTML = "";
+      sheetSelect.innerHTML = "";
+      toolbar.classList.remove("visible");
+      tableWrap.classList.remove("visible");
+      hideError();
+    }
+
+    function renderSheet(name) {
+      const sheet = workbook.Sheets[name];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+
+      thead.innerHTML = "";
+      tbody.innerHTML = "";
+
+      if (!rows.length) {
+        tbody.innerHTML = "<tr><td class='empty'>This sheet is empty.</td></tr>";
+        tableWrap.classList.add("visible");
+        return;
+      }
+
+      const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 0);
+      const headerRow = rows[0];
+      const hasHeader = headerRow.some((c) => String(c).trim() !== "");
+
+      const headers = [];
+      for (let c = 0; c < maxCols; c++) {
+        const label = hasHeader && headerRow[c] != null && String(headerRow[c]).trim() !== ""
+          ? String(headerRow[c])
+          : `Column ${c + 1}`;
+        headers.push(label);
+      }
+
+      const headTr = document.createElement("tr");
+      headers.forEach((h) => {
+        const th = document.createElement("th");
+        th.textContent = h;
+        th.title = h;
+        headTr.appendChild(th);
+      });
+      thead.appendChild(headTr);
+
+      const dataRows = hasHeader ? rows.slice(1) : rows;
+      const frag = document.createDocumentFragment();
+
+      dataRows.forEach((row) => {
+        const tr = document.createElement("tr");
+        for (let c = 0; c < maxCols; c++) {
+          const td = document.createElement("td");
+          const val = row[c];
+          const text = val == null || val === "" ? "" : String(val);
+          td.textContent = text || "—";
+          if (!text) td.classList.add("empty");
+          td.title = text;
+          tr.appendChild(td);
+        }
+        frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
+
+      meta.innerHTML = `<span>${escapeHtml(fileName)}</span> · sheet <span>${escapeHtml(name)}</span> · ${dataRows.length} row${dataRows.length === 1 ? "" : "s"} · ${maxCols} column${maxCols === 1 ? "" : "s"}`;
+      tableWrap.classList.add("visible");
+      toolbar.classList.add("visible");
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function loadWorkbook(wb, name) {
+      workbook = wb;
+      fileName = name;
+
+      const sheets = wb.SheetNames;
+      if (!sheets.length) {
+        showError("No sheets found in this file.");
+        return;
+      }
+
+      sheetSelect.innerHTML = "";
+      sheets.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        sheetSelect.appendChild(opt);
+      });
+
+      sheetSelect.style.display = sheets.length > 1 ? "" : "none";
+      renderSheet(sheets[0]);
+    }
+
+    function readFile(file) {
+      hideError();
+      if (!file) return;
+
+      const ok =
+        /\.(xlsx|xls|csv)$/i.test(file.name) ||
+        /sheet|excel|csv/i.test(file.type);
+
+      if (!ok) {
+        showError("Please choose an Excel (.xlsx, .xls) or CSV file.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          loadWorkbook(wb, file.name);
+        } catch (err) {
+          showError("Could not read this file. It may be damaged or password-protected.");
+          console.error(err);
+        }
+      };
+      reader.onerror = () => showError("Failed to read the file.");
+      reader.readAsArrayBuffer(file);
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) readFile(fileInput.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((ev) => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer.files[0];
+      if (file) readFile(file);
+    });
+
+    sheetSelect.addEventListener("change", () => {
+      if (workbook) renderSheet(sheetSelect.value);
+    });
+
+    clearBtn.addEventListener("click", clearView);
+  </script>
+</body>
+</html>
